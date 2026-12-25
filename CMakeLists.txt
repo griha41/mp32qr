@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16)
+project(mp32qr VERSION 1.2 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+find_package(ZLIB QUIET)
+if(NOT ZLIB_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(
+        zlib
+        GIT_REPOSITORY https://github.com/madler/zlib.git
+        GIT_TAG v1.3.1
+    )
+    set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(zlib)
+    add_library(ZLIB::ZLIB ALIAS zlibstatic)
+endif()
+add_executable(mp32qr mp32qr.cpp)
+target_link_libraries(mp32qr PRIVATE ZLIB::ZLIB)
+if(MSVC)
+    target_compile_options(mp32qr PRIVATE /W4 /O2 /utf-8)
+else()
+    target_compile_options(mp32qr PRIVATE -Wall -Wextra -O3)
+endif()
