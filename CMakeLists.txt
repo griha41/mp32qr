@@ -9,14 +9,23 @@ endif()
 find_package(ZLIB QUIET)
 if(NOT ZLIB_FOUND)
     include(FetchContent)
+    set(ZLIB_VER "1.3.1")
+    set(ZLIB_ARCHIVE "madler/zlib/releases/download/v${ZLIB_VER}/zlib-${ZLIB_VER}.tar.gz")
+    set(ZLIB_HOST "https://github.com")
     FetchContent_Declare(
         zlib
-        GIT_REPOSITORY https://github.com/madler/zlib.git
-        GIT_TAG v1.3.1
+        URL "${ZLIB_HOST}/${ZLIB_ARCHIVE}"
+        URL_HASH SHA256=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
     )
     set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(zlib)
-    add_library(ZLIB::ZLIB ALIAS zlibstatic)
+    if(NOT TARGET ZLIB::ZLIB)
+        add_library(ZLIB::ZLIB ALIAS zlibstatic)
+        target_include_directories(zlibstatic PUBLIC
+            "${zlib_SOURCE_DIR}"
+            "${zlib_BINARY_DIR}"
+        )
+    endif()
 endif()
 add_executable(mp32qr mp32qr.cpp)
 target_link_libraries(mp32qr PRIVATE ZLIB::ZLIB)
