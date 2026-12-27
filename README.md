@@ -59,7 +59,7 @@ On Windows, simply drag and drop one or multiple `.mppropatch` / `.mspropatch` /
 
 - Payload format (`nux://MightyAmp:`) is based on [Tuntorius](https://github.com/tuntorius/mighty-patch-convert), running completely offline without a web server.
 - Licensed under **GNU GPLv3** (see `LICENSE` or [Святой и богоспасаемый GPLv3](https://www.gnu.org/licenses/gpl-3.0.html)).
-- **Disclaimer:** The author takes no responsibility for the use of this utility; you use it at your own risk. The source code is open-source, and any use or redistribution must credit and link back to this original repository.
+- **Disclaimer:** The author takes no responsibility for the use of this utility; you use it at your own risk. The source code is open-source, and any use or redistribution must credit and link back to [this original repository](https://github.com/griha41/mp32qr).
 
 ---
 
@@ -124,4 +124,4 @@ mp32qr ./MyPresetsFolder
 
 - Формат payload (`nux://MightyAmp:`) основан на коде [Tuntorius](https://github.com/tuntorius/mighty-patch-convert), но работает полностью локально без веб-сервера.
 - Лицензия утилиты — **GNU GPLv3** (ознакомьтесь с файлом `LICENSE` или [Святой и богоспасаемый GPLv3](https://gnu.org)).
-- **Отказ от ответственности:** разработчик не несёт ответственности за использование данной утилиты, вы применяете её на свой страх и риск. Исходный код открыт; при его использовании или распространении необходимо указывать ссылку на данный репозиторий-первоисточник.
+- **Отказ от ответственности:** разработчик не несёт ответственности за использование данной утилиты, вы применяете её на свой страх и риск. Исходный код открыт; при его использовании или распространении необходимо указывать ссылку на [данный репозиторий-первоисточник](https://github.com/griha41/mp32qr).
