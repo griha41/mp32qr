@@ -463,11 +463,11 @@ static std::string to_lower_utf8(const std::string& s) {
 	}
 	return out;
 }
-static void convert_single_file(const fs::path& path, const fs::path& out_dir = {}) {
+static void convert_single_file(const fs::path& path, const fs::path& out_dir = {}, const fs::path& rel_prefix = {}) {
 	std::ifstream in(path, std::ios::binary);
 	std::vector<uint8_t> raw_bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 	if (raw_bytes.size() < 117) {
-		std::cout << "[SKIPPED] " << path.filename().string() << ": сFOW FILE SIZE (" << raw_bytes.size() << " byte(s))\n";
+		std::cout << "[SKIPPED] " << (rel_prefix / path.filename()).make_preferred().string() << ": LOW FILE SIZE (" << raw_bytes.size() << " byte(s))\n";
 		return;
 	}
 	std::vector<uint8_t> qr_binary = {0x0F, 0x01};
@@ -478,7 +478,9 @@ static void convert_single_file(const fs::path& path, const fs::path& out_dir = 
 	fs::path target_dir = out_dir.empty() ? path.parent_path() : out_dir;
 	fs::path out_png = target_dir / (path.stem().string() + ".png");
 	save_png(mat, out_png, 12, 4);
-	std::cout << "[OK] " << path.filename().string() << " -> " << out_png.filename().string() << " (Version: " << ver << ", " << mat.size() << "x" << mat.size() << ")\n";
+	fs::path disp_in = (rel_prefix / path.filename()).make_preferred();
+	fs::path disp_out = (rel_prefix / out_png.filename()).make_preferred();
+	std::cout << "[OK] " << disp_in.string() << " -> " << disp_out.string() << " (Version: " << ver << ", " << mat.size() << "x" << mat.size() << ")\n";
 }
 static bool is_patch_file(const fs::path& p) {
 	std::string ext = to_lower_utf8(p.extension().string());
@@ -532,11 +534,16 @@ static void batch_convert_path(const fs::path& target) {
 		std::cout << "Presets found: " << patches.size() << ". Saving PNG to: \"" << out_folder.string() << "\"\n\n";
 		size_t ok_count = 0;
 		for (const auto& patch : patches) {
+			fs::path rel_dir = fs::relative(patch.parent_path(), target, ec);
+			bool is_root = rel_dir.empty() || rel_dir == ".";
+			fs::path dest_dir = is_root ? out_folder : (out_folder / rel_dir);
+			fs::path rel_prefix = is_root ? fs::path{} : rel_dir;
 			try {
-				convert_single_file(patch, out_folder);
+				fs::create_directories(dest_dir, ec);
+				convert_single_file(patch, dest_dir, rel_prefix);
 				++ok_count;
 			} catch (const std::exception& err) {
-				std::cout << "[FATAL ERROR] \"" << patch.filename().string() << "\": " << err.what() << "\n";
+				std::cout << "[FATAL ERROR] \"" << (rel_prefix / patch.filename()).make_preferred().string() << "\": " << err.what() << "\n";
 			}
 		}
 		std::cout << "\nFinished! Processed: " << ok_count << " / " << patches.size() << " files!\n";

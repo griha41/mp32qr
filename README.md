@@ -44,7 +44,7 @@ mp32qr
 ```
 Scans the current folder and subfolders, prints a numbered list (`0: Folder1/preset.mppropatch`, `1: ...`), and lets you:
 - Enter a number (`0`, `1`, ...) to convert a single preset.
-- Type `all` (`*`) to batch-convert the entire current directory into `qr_png/`.
+- Type `all` (`*`) to batch-convert the entire current directory into `qr_png/` (preserving the original subfolder structure to prevent filename collisions).
 - Paste/drag-and-drop any external file or folder path.
 - Type `q` / `exit` (or press `Ctrl+C`, plus a few colorful Russian farewell words — see `EXIT_COMMANDS` in `main()`) to quit.
 
@@ -109,7 +109,7 @@ mp32qr
 ```
 Утилита сама просканирует текущую директорию и подпапки, выведет список (`0: Folder1\preset.mppropatch`, `1: ...`) и предложит:
 - Ввести номер (`0`, `1`, ...) для конвертации одного конкретного пресета.
-- Ввести `all` или `все` для пакетной конвертации всей папки в `qr_png/`.
+- Ввести `all` или `все` для пакетной конвертации всей папки в `qr_png/` (с сохранением исходной структуры подпапок во избежание перезаписи одноимённых файлов).
 - Вставить или перетащить в терминал путь к любому другому файлу или папке.
 - Для выхода ввести `q` / `exit` (или нажать `Ctrl+C`, а также использовать пару добрых русских слов — см. `EXIT_COMMANDS` в `main()`).
 
