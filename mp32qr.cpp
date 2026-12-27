@@ -1,6 +1,10 @@
 #ifdef _WIN32
 	#define NOMINMAX
 	#include <windows.h>
+	#include <shellapi.h>
+	#ifdef _MSC_VER
+		#pragma comment(lib, "shell32.lib")
+	#endif
 #endif
 
 #include <algorithm>
@@ -16,6 +20,7 @@
 #include <unordered_set>
 #include <vector>
 #include <zlib.h>
+#include <string>
 
 namespace fs = std::filesystem;
 static const std::string NUX_HEADER = "nux://MightyAmp:";
@@ -475,69 +480,199 @@ static void convert_single_file(const fs::path& path, const fs::path& out_dir = 
 	save_png(mat, out_png, 12, 4);
 	std::cout << "[OK] " << path.filename().string() << " -> " << out_png.filename().string() << " (Version: " << ver << ", " << mat.size() << "x" << mat.size() << ")\n";
 }
+static bool is_patch_file(const fs::path& p) {
+	std::string ext = to_lower_utf8(p.extension().string());
+	return ext == ".mppropatch" || ext == ".mspropatch" || ext == ".mspatch";
+}
+static std::vector<fs::path> scan_directory(const fs::path& root_dir) {
+	std::vector<fs::path> found;
+	std::error_code ec;
+	if (!fs::exists(root_dir, ec) || !fs::is_directory(root_dir, ec)) return found;
+	fs::recursive_directory_iterator it(
+		root_dir,
+		fs::directory_options::skip_permission_denied,
+		ec
+	);
+	for (const auto& entry : it) {
+		if (entry.is_regular_file(ec) && is_patch_file(entry.path())) found.push_back(entry.path());
+	}
+	std::sort(found.begin(), found.end(), [&root_dir](const fs::path& a, const fs::path& b) {
+		std::error_code rel_ec;
+		std::string rel_a = fs::relative(a, root_dir, rel_ec).generic_string();
+		std::string rel_b = fs::relative(b, root_dir, rel_ec).generic_string();
+		bool dir_a = rel_a.find('/') != std::string::npos;
+		bool dir_b = rel_b.find('/') != std::string::npos;
+		if (dir_a != dir_b) return dir_a > dir_b;
+		return rel_a < rel_b;
+	});
+	return found;
+}
+static void batch_convert_path(const fs::path& target) {
+	std::error_code ec;
+	if (!fs::exists(target, ec)) {
+		std::cout << "FATAL ERROR: (404) Path wasn't found -> \"" << target.string() << "\"!\n";
+		return;
+	}
+	if (fs::is_regular_file(target, ec)) {
+		try {
+			convert_single_file(target);
+		} catch (const std::exception& err) {
+			std::cout << "[FATAL ERROR] \"" << target.filename().string() << "\": " << err.what() << "\n";
+		}
+		return;
+	}
+	if (fs::is_directory(target, ec)) {
+		std::vector<fs::path> patches = scan_directory(target);
+		if (patches.empty()) {
+			std::cout << "No files found (.mppropatch / .mspropatch / .mspatch) in: \"" << target.string() << "\"\n";
+			return;
+		}
+		fs::path out_folder = target / "qr_png";
+		fs::create_directories(out_folder, ec);
+		std::cout << "Presets found: " << patches.size() << ". Saving PNG to: \"" << out_folder.string() << "\"\n\n";
+		size_t ok_count = 0;
+		for (const auto& patch : patches) {
+			try {
+				convert_single_file(patch, out_folder);
+				++ok_count;
+			} catch (const std::exception& err) {
+				std::cout << "[FATAL ERROR] \"" << patch.filename().string() << "\": " << err.what() << "\n";
+			}
+		}
+		std::cout << "\nFinished! Processed: " << ok_count << " / " << patches.size() << " files!\n";
+	}
+}
 static void batch_convert(const std::string& input_path) {
 	#ifdef _WIN32
 		fs::path target = fs::u8path(clean_cli_path(input_path));
 	#else
 		fs::path target(clean_cli_path(input_path));
 	#endif
-	if (!fs::exists(target)) {
-		std::cout << "FATAL ERROR: (404) Path wasn't found -> \"" << target.string() << "\"!\n";
+	batch_convert_path(target);
+}
+static void print_scan_results(const fs::path& root_dir, const std::vector<fs::path>& files) {
+	std::error_code ec;
+	std::cout << "PWD: " << fs::weakly_canonical(root_dir, ec).string() << "\n";
+	if (files.empty()) {
+		std::cout << "No patch files found (.mppropatch / .mspropatch / .mspatch).\n";
 		return;
 	}
-	if (fs::is_regular_file(target)) {
-		convert_single_file(target);
-		return;
-	}
-	if (fs::is_directory(target)) {
-		std::vector<fs::path> patches;
-		for (const auto& entry : fs::recursive_directory_iterator(target)) {
-			if (entry.is_regular_file()) {
-				std::string ext = to_lower_utf8(entry.path().extension().string());
-				if (ext == ".mppropatch" || ext == ".mspatch") patches.push_back(entry.path());
-			}
-		}
-		std::sort(patches.begin(), patches.end());
-		if (patches.empty()) {
-			std::cout << "No files found (.mppropatch / .mspatch) in the target: \"" << target.string() <<"\"";
-			return;
-		}
-		fs::path out_folder = target / "qr_png";
-		fs::create_directories(out_folder);
-		std::cout << "Presets found: " << patches.size() << ". Saving PNG to: \"" << out_folder.string() << "\"\n\n";
-		for (const auto& patch : patches) {
-			try {
-				convert_single_file(patch, out_folder);
-			} catch (const std::exception& err) {
-				std::cout << "[FATAL ERROR] \"" << patch.filename().string() << "\": " << err.what() << "\n";
-			}
-		}
-		std::cout << "\nfinished! Processed: " << patches.size() << " files!\n";
+	for (size_t i = 0; i < files.size(); ++i) {
+		fs::path rel = fs::relative(files[i], root_dir, ec);
+		std::cout << i << ": " << rel.make_preferred().string() << "\n";
 	}
 }
+bool hasTargetExtension(const fs::path& p, const std::string& targetExt = ".mspropatch") {
+    std::string ext = p.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == targetExt;
+}
+std::vector<fs::path> scanDirectory(const fs::path& rootDir) {
+    std::vector<fs::path> found;
+    std::error_code ec;
+    if (!fs::exists(rootDir, ec) || !fs::is_directory(rootDir, ec)) return found;
+    fs::recursive_directory_iterator it(
+        rootDir,
+        fs::directory_options::skip_permission_denied,
+        ec
+    );
+    for (const auto& entry : it) {
+        if (entry.is_regular_file(ec) && hasTargetExtension(entry.path())) found.push_back(entry.path());
+    }
+    std::sort(found.begin(), found.end(), [&rootDir](const fs::path& a, const fs::path& b) {
+        std::error_code relEc;
+        auto relA = fs::relative(a, rootDir, relEc).generic_string();
+        auto relB = fs::relative(b, rootDir, relEc).generic_string();
+        bool dirA = relA.find('/') != std::string::npos;
+        bool dirB = relB.find('/') != std::string::npos;
+        if (dirA != dirB) return dirA > dirB;
+        return relA < relB;
+    });
+    return found;
+}
+void printScanResults(const fs::path& rootDir, const std::vector<fs::path>& files) {
+    std::error_code ec;
+    std::cout << "PWD: " << fs::weakly_canonical(rootDir, ec).string() << "\n";
+    if (files.empty()) {
+        std::cout << "No .mspropatch files found.\n";
+        return;
+    }
+    for (size_t i = 0; i < files.size(); ++i) {
+        fs::path rel = fs::relative(files[i], rootDir, ec);
+        std::cout << i << ": " << rel.make_preferred().string() << "\n";
+    }
+}
+static std::vector<fs::path> get_cli_args(int argc, char** argv) {
+	std::vector<fs::path> args;
+	#ifdef _WIN32
+		int wargc = 0;
+		LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+		if (wargv) {
+			for (int i = 1; i < wargc; ++i) { args.emplace_back(wargv[i]); }
+			LocalFree(wargv);
+			return args;
+		}
+	#endif
+	for (int i = 1; i < argc; ++i) {args.emplace_back(clean_cli_path(argv[i])); }
+	return args;
+}
+static bool is_all_digits(const std::string& s) {
+	return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c); });
+}
 
-int main() {
+int main(int argc, char** argv) {
 	#ifdef _WIN32
 		SetConsoleOutputCP(CP_UTF8);
 		SetConsoleCP(CP_UTF8);
 	#endif
+	std::vector<fs::path> cli_targets = get_cli_args(argc, argv);
+	if (!cli_targets.empty()) {
+		for (const auto& target : cli_targets) {
+			batch_convert_path(target);
+		}
+		return 0;
+	}
 	static const std::unordered_set<std::string> EXIT_COMMANDS = {
 		"q", "й", "exit", "e", "quit", "выход", "в", "стоп", "хватит",
 		"заебал", "бля", "заебал!", "бля!", "хорош", "хорош!", "харош", "харош!",
 		"иди нахуй", "иди на хуй", "иди нахуй!", "иди на хуй!", "в пизду", "в пизду!"
 	};
+	static const std::unordered_set<std::string> ALL_COMMANDS = {
+		"all", "*", "все", "всё"
+	};
+	fs::path pwd = fs::current_path();
+	std::vector<fs::path> local_files = scan_directory(pwd);
+	print_scan_results(pwd, local_files);
+	std::cout << "\n";
 	std::string raw_in;
 	while (true) {
-		std::cout << "Input path for .mppropatch or folder path (for batch conversion) or 'q' for exit: ";
+		if (!local_files.empty()) std::cout << "Enter index (0.." << (local_files.size() - 1) << "), 'all' for PWD batch, path, or 'q' to exit: ";
+		else std::cout << "Input path for patch or folder (for batch conversion) or 'q' for exit: ";
 		if (!std::getline(std::cin, raw_in)) {
 			std::cout << "\nOkay, okay... Gonna killin myself, damn ya...\n";
 			break;
 		}
 		std::string trimmed = trim_str(raw_in);
 		if (trimmed.empty()) continue;
-		if (EXIT_COMMANDS.count(to_lower_utf8(trimmed))) {
+		std::string low = to_lower_utf8(trimmed);
+		if (EXIT_COMMANDS.count(low)) {
 			std::cout << "Well... Oky have fun...\n";
 			break;
+		}
+		if (!local_files.empty() && ALL_COMMANDS.count(low)) {
+			batch_convert_path(pwd);
+			std::cout << "\n";
+			continue;
+		}
+		if (!local_files.empty() && is_all_digits(trimmed)) {
+			try {
+				size_t idx = std::stoull(trimmed);
+				if (idx < local_files.size()) {
+					convert_single_file(local_files[idx]);
+					std::cout << "\n";
+					continue;
+				}
+			} catch (...) {}
 		}
 		batch_convert(trimmed);
 		std::cout << "\n";
